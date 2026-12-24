@@ -1,0 +1,66 @@
+rules_version = '2';
+// Veil: the database only ever holds scrambled message text. These rules decide who can reach it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function member(chat) { return signedIn() && request.auth.uid in chat.members; }
+
+    function admin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function bootOpen() { return exists(/databases/$(database)/documents/settings/open); }
+    function inviteOk(name) {
+      return exists(/databases/$(database)/documents/invites/$(name))
+        && get(/databases/$(database)/documents/invites/$(name)).data.gate == request.resource.data.gate
+        && get(/databases/$(database)/documents/invites/$(name)).data.expiresAt > request.time;
+    }
+
+    // Admins are listed by hand in the Firebase console (see README). People can only check whether they themselves are one.
+    match /admins/{uid} { allow get: if signedIn() && request.auth.uid == uid; allow write: if false; }
+    // Switch for the very first account only (see README). Nobody can read or change it from the app.
+    match /settings/{doc} { allow read, write: if false; }
+    // One-time invite codes, stored only as a stretched value. Only admins can see or make them.
+    match /invites/{name} {
+      allow read: if admin();
+      allow create, update: if admin() && request.resource.data.keys().hasOnly(['gate','expiresAt','by']) && request.resource.data.expiresAt is timestamp;
+      allow delete: if admin() || (signedIn() && existsAfter(/databases/$(database)/documents/claims/$(name)) && getAfter(/databases/$(database)/documents/claims/$(name)).data.uid == request.auth.uid);
+    }
+    // Reserving a name needs a valid invite for exactly that name. Nobody can read these.
+    match /claims/{name} {
+      allow create: if signedIn() && name.matches('^[a-z0-9_]{3,20}$') && request.resource.data.keys().hasOnly(['gate','uid']) && request.resource.data.uid == request.auth.uid
+        && request.resource.data.gate is string && (bootOpen() || inviteOk(name));
+      allow read, update, delete: if false;
+    }
+
+    // Public name -> public key, so people can start a chat with you. One name can be taken only once. Looked up by exact name only (no listing).
+    match /usernames/{name} {
+      allow get: if signedIn();
+      allow create: if signedIn() && name.matches('^[a-z0-9_]{3,20}$') && request.resource.data.uid == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/claims/$(name)) && getAfter(/databases/$(database)/documents/claims/$(name)).data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid','pub','createdAt']) && request.resource.data.pub is string && request.resource.data.pub.size() < 200;
+      allow update, delete: if false;
+    }
+    // Your locked private key. Only you can read it, and it is unreadable without your passphrase.
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['name','pub','sealed']) && request.resource.data.sealed.ct.size() < 2000;
+      allow update, delete: if false;
+    }
+    match /chats/{chat} {
+      allow read: if member(resource.data);
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid && request.auth.uid in request.resource.data.members
+        && request.resource.data.members.size() >= 2 && request.resource.data.members.size() <= 12
+        && request.resource.data.keys().hasOnly(['members','names','wraps','titleEnc','createdBy','createdAt','lastAt'])
+        && request.resource.data.createdAt == request.time;
+      allow update: if member(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt']);
+      allow delete: if false;
+      match /messages/{msg} {
+        allow read: if member(get(/databases/$(database)/documents/chats/$(chat)).data);
+        allow create: if member(get(/databases/$(database)/documents/chats/$(chat)).data) && request.resource.data.from == request.auth.uid
+          && request.resource.data.keys().hasOnly(['from','iv','ct','createdAt']) && request.resource.data.createdAt == request.time
+          && request.resource.data.ct is string && request.resource.data.ct.size() < 950000;
+        allow update: if false;
+        allow delete: if signedIn() && resource.data.from == request.auth.uid;
+      }
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

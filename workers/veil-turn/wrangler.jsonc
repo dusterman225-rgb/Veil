@@ -1,0 +1,16 @@
+{
+  // Veil's call helper. Backend only. Gives signed-in Veil users relay credentials for video calls.
+  // Secret (Cloudflare dashboard > this Worker > Settings > Variables and Secrets, type "Secret"; never in this file or in chat): TURN_KEY_API_TOKEN
+  "name": "veil-turn",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true,
+  "vars": {
+    // Project ID of the Firebase project you made for the new Veil (Firebase > Project settings).
+    "FIREBASE_PROJECT_ID": "PASTE_YOUR_VEIL_PROJECT_ID",
+    // The address where your Veil app lives, for example https://veil.vyqil.com (several are separated by commas).
+    "ALLOWED_ORIGIN": "PASTE_YOUR_VEIL_ADDRESS",
+    // The Key ID from Cloudflare dashboard > Realtime > TURN Server (not the secret).
+    "TURN_KEY_ID": "PASTE_TURN_KEY_ID"
+  }
+}

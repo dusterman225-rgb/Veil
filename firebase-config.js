@@ -7,4 +7,5 @@ window.VEIL_FIREBASE = {
   storageBucket: 'veil-chat-80b2a.firebasestorage.app',
   messagingSenderId: '314002632056',
   appId: '1:314002632056:web:e62aaa265da5049716ac8d'
+turnUrl: 'https://veil-turn.YOURNAME.workers.dev',
 };

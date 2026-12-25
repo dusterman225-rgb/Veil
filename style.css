@@ -27,3 +27,16 @@ button:disabled { opacity: .5; }
 .composer textarea { flex: 1; max-height: 120px; resize: none; }
 .hidden { display: none; }
 .code { font: 600 16px ui-monospace, Menlo, monospace; letter-spacing: .5px; }
+
+.chatrow.unread { border-color: var(--acc); font-weight: 700; } .chatrow .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--acc); margin-right: 8px; }
+.seen { font-size: 11px; color: var(--mute); text-align: right; }
+.helplink, .btnlink { color: var(--acc); text-align: center; text-decoration: none; font-size: 14px; }
+.btnlink { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+
+.callov { position: fixed; inset: 0; background: #000; z-index: 50; display: flex; flex-direction: column; }
+.callov .rv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #111; }
+.callov .lv { position: absolute; right: 12px; top: 56px; width: 28vw; max-width: 140px; border-radius: 10px; border: 2px solid var(--line); transform: scaleX(-1); background: #222; }
+.callov .ctitle { position: relative; padding: 14px 16px; font-weight: 700; text-shadow: 0 1px 4px #000; }
+.callov .cstat { position: relative; padding: 0 16px; color: #dfe3ee; text-shadow: 0 1px 4px #000; }
+.callov .cbar { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 12px calc(16px + env(safe-area-inset-bottom)); display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; background: linear-gradient(transparent, #000a); }
+button.bad { background: var(--bad); color: #200; }

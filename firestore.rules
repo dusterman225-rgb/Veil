@@ -48,10 +48,39 @@ service cloud.firestore {
       allow read: if member(resource.data);
       allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid && request.auth.uid in request.resource.data.members
         && request.resource.data.members.size() >= 2 && request.resource.data.members.size() <= 12
-        && request.resource.data.keys().hasOnly(['members','names','wraps','titleEnc','createdBy','createdAt','lastAt'])
+        && request.resource.data.keys().hasOnly(['members','names','wraps','titleEnc','createdBy','createdAt','lastAt','seen'])
+        && request.resource.data.seen.size() == 0
         && request.resource.data.createdAt == request.time;
-      allow update: if member(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt']);
+      // Members can only touch: when the last message came, who sent it (must be themselves), and their OWN "seen" time.
+      allow update: if member(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt','lastBy','seen'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastBy']) || request.resource.data.lastBy == request.auth.uid)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastAt']) || request.resource.data.lastAt == request.time)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['seen']) || (request.resource.data.seen.diff(resource.data.seen).affectedKeys().hasOnly([request.auth.uid]) && request.resource.data.seen[request.auth.uid] == request.time));
       allow delete: if false;
+      // Pieces of big files (each piece is locked on the sender's phone).
+      match /files/{fid}/parts/{part} {
+        allow read: if member(get(/databases/$(database)/documents/chats/$(chat)).data);
+        allow create: if member(get(/databases/$(database)/documents/chats/$(chat)).data) && request.resource.data.from == request.auth.uid
+          && request.resource.data.keys().hasOnly(['from','i','iv','ct','createdAt']) && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 12
+          && request.resource.data.createdAt == request.time && request.resource.data.ct is string && request.resource.data.ct.size() < 950000;
+        allow update: if false;
+        allow delete: if signedIn() && resource.data.from == request.auth.uid;
+      }
+      // One-to-one calls. Each "signal" is locked with the chat key, so only the two people in the chat can read or fake one.
+      match /calls/{call} {
+        allow read: if member(get(/databases/$(database)/documents/chats/$(chat)).data);
+        allow create: if member(get(/databases/$(database)/documents/chats/$(chat)).data) && request.resource.data.from == request.auth.uid
+          && request.resource.data.keys().hasOnly(['from','k','createdAt']) && request.resource.data.createdAt == request.time
+          && get(/databases/$(database)/documents/chats/$(chat)).data.members.size() == 2;
+        allow update, delete: if false;
+        match /sig/{s} {
+          allow read: if member(get(/databases/$(database)/documents/chats/$(chat)).data);
+          allow create: if member(get(/databases/$(database)/documents/chats/$(chat)).data) && request.resource.data.from == request.auth.uid
+            && request.resource.data.keys().hasOnly(['from','iv','ct','createdAt']) && request.resource.data.createdAt == request.time
+            && request.resource.data.ct is string && request.resource.data.ct.size() < 20000;
+          allow update, delete: if false;
+        }
+      }
       match /messages/{msg} {
         allow read: if member(get(/databases/$(database)/documents/chats/$(chat)).data);
         allow create: if member(get(/databases/$(database)/documents/chats/$(chat)).data) && request.resource.data.from == request.auth.uid
